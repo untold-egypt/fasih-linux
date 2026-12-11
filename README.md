@@ -14,7 +14,7 @@ receives is diacritized and prepared before the Arabic language reads it.
 ## Install
 
 ```
-sudo bash fasih-orca-install.sh
+sudo bash install.sh
 ```
 
 It needs the network once, to fetch and build the sources, and about 4 GB of
@@ -47,7 +47,7 @@ they were; only the voice changes.
 ## Undo
 
 ```
-sudo bash fasih-orca-install.sh --uninstall
+sudo bash install.sh --uninstall
 ```
 
 Removes the module, the voices and the language data, restores
@@ -57,7 +57,7 @@ settings back.
 ## Check first
 
 ```
-bash fasih-orca-install.sh --check
+bash install.sh --check
 ```
 
 Reports the distribution, the speech-dispatcher version and the free space, and
