@@ -65,7 +65,7 @@ changes nothing.
 
 ## What is included
 
-* `fasih-orca-install.sh` - the whole installer, self-contained. The C++ that
+* `install.sh` - the whole installer, self-contained. The C++ that
   does the Arabic text processing is embedded in it.
 * Fasih's Arabic processing, ported to C++ and checked against the add-on's own
   Python pipeline (identical output on a test corpus): normalization, Barq
