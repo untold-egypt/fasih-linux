@@ -1,8 +1,8 @@
 # Fasih Arabic voices for Orca on Linux
 
 One command installs RHVoice with Fasih's Arabic voices and makes Orca speak
-with them on Accessible Coconut 2024 (Ubuntu MATE 22.04) and other Ubuntu 22.04
-desktops.
+with them on Accessible Coconut 2024 (Ubuntu MATE 22.04) and on Ubuntu 22.04 or
+newer, including 24.04 and 26.04.
 
 The hard part is not the voices: RHVoice already runs on Linux, but its Arabic
 language is data-only rules that expect diacritized (vowelled) text. Fasih's
@@ -13,17 +13,24 @@ receives is diacritized and prepared before the Arabic language reads it.
 
 ## Install
 
+One line, in a terminal:
+
 ```
-sudo bash install.sh
+curl -fsSL https://raw.githubusercontent.com/untold-egypt/fasih-linux/main/install.sh -o /tmp/fasih-install.sh && sudo bash /tmp/fasih-install.sh
 ```
+
+It downloads the script to /tmp first and only runs it if the download finished,
+so a cut connection cannot run half a script. Do not pipe it into bash: the
+script re-runs itself through sudo, and a pipe breaks that. If the file is
+already on the machine, `sudo bash install.sh` is the same thing.
 
 It needs the network once, to fetch and build the sources, and about 4 GB of
 free space in /usr. Nothing it does costs money.
 
 What it does:
 
-1. checks the base (Ubuntu 22.04) and the speech-dispatcher version, and stops
-   with a clear message on anything it does not know;
+1. checks the base (Ubuntu 22.04 or newer) and the speech-dispatcher version,
+   and stops with a clear message on anything older;
 2. installs the build tools it needs;
 3. downloads RHVoice at the commit Fasih's engine is based on, Fasih itself,
    Barq, and the small extra data RHVoice needs;
@@ -47,7 +54,7 @@ they were; only the voice changes.
 ## Undo
 
 ```
-sudo bash install.sh --uninstall
+curl -fsSL https://raw.githubusercontent.com/untold-egypt/fasih-linux/main/install.sh -o /tmp/fasih-install.sh && sudo bash /tmp/fasih-install.sh --uninstall
 ```
 
 Removes the module, the voices and the language data, restores
@@ -57,7 +64,7 @@ settings back.
 ## Check first
 
 ```
-bash install.sh --check
+curl -fsSL https://raw.githubusercontent.com/untold-egypt/fasih-linux/main/install.sh -o /tmp/fasih-install.sh && sudo bash /tmp/fasih-install.sh --check
 ```
 
 Reports the distribution, the speech-dispatcher version and the free space, and
@@ -65,7 +72,7 @@ changes nothing.
 
 ## What is included
 
-* `install.sh` - the whole installer, self-contained. The C++ that
+* `fasih-orca-install.sh` - the whole installer, self-contained. The C++ that
   does the Arabic text processing is embedded in it.
 * Fasih's Arabic processing, ported to C++ and checked against the add-on's own
   Python pipeline (identical output on a test corpus): normalization, Barq
@@ -92,8 +99,14 @@ changes nothing.
   (Arabic letters or Latin letters) instead of by a word count, because Orca
   sends short fragments and the old count read "on." as Arabic and dropped the
   whole sentence.
-* Only Ubuntu 22.04 bases are accepted. Other distributions and versions are
-  untested and the script refuses them rather than half-installing.
+* Ubuntu 22.04 or newer is required and anything older is refused rather than
+  half-installed. Tested end to end on 22.04, 24.04 and 26.04; other Ubuntu
+  derivatives are accepted when they report their Ubuntu base.
+* The voice choice does not depend on any Orca internal. Orca 42 and 46 are
+  pointed at the two-voice profile through their customization file, and for
+  every other client, including Orca 50 which moved its settings to GSettings,
+  the speech-dispatcher module itself sends a generic voice request to the
+  bilingual profile. An explicitly named voice is still obeyed.
 
 ## Licences
 
