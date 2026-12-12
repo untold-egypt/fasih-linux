@@ -107,27 +107,36 @@ say "Checking the system"
 . /etc/os-release
 info "distribution: ${PRETTY_NAME:-unknown}"
 
+# Bottom-up: Ubuntu 22.04 or newer, whatever the derivative calls itself.
+# Accessible Coconut 2024 is Ubuntu MATE 22.04; 24.04 and later must work too.
+ver_ge() {
+  [ "$1" = "$2" ] && return 0
+  [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" = "$2" ]
+}
 BASE_OK=0
-case "${ID:-}:${VERSION_ID:-}" in
-  ubuntu:22.04|linuxmint:21*) BASE_OK=1 ;;
+BASE_NAME="${PRETTY_NAME:-unknown} (${VERSION_ID:-no version})"
+case " ${ID:-} ${ID_LIKE:-} " in
+  *ubuntu*) [ -n "${VERSION_ID:-}" ] && ver_ge "${VERSION_ID}" 22.04 && BASE_OK=1 ;;
 esac
-if [ "$BASE_OK" = 0 ]; then
-  case "${UBUNTU_CODENAME:-}" in
-    jammy) BASE_OK=1 ;;
-  esac
-fi
+case "${UBUNTU_CODENAME:-}" in
+  jammy|noble|oracular|plucky|questing|resolute) BASE_OK=1 ;;
+esac
+case "${ID:-}" in
+  linuxmint) [ "${VERSION_ID%%.*}" -ge 21 ] 2>/dev/null && BASE_OK=1 ;;
+esac
 if [ "$BASE_OK" = 0 ]; then
   cat <<MESSAGE
 
-This script is built for Accessible Coconut 2024, which is Ubuntu MATE 22.04.
-This machine reports "${PRETTY_NAME:-unknown}" (${VERSION_ID:-no version}), and I
-have not tested that base. I am stopping before changing anything: a speech
-setup half-installed is worse than none.
+This script needs Ubuntu 22.04 or newer. Accessible Coconut 2024 is built on
+Ubuntu MATE 22.04, and every later Ubuntu works too.
+This machine reports "${PRETTY_NAME:-unknown}" (${VERSION_ID:-no version}), which
+is older than that, so I am stopping before changing anything: a speech setup
+half-installed is worse than none.
 
 MESSAGE
   exit 1
 fi
-info "base: Ubuntu 22.04 (jammy), as Accessible Coconut 2024"
+info "base: $BASE_NAME (needs Ubuntu 22.04 or newer)"
 
 SD_VERSION=$(dpkg-query -W -f='${Version}' speech-dispatcher 2>/dev/null || true)
 if [ -z "$SD_VERSION" ]; then
@@ -156,7 +165,7 @@ fi
 say "Installing the build tools"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq || die "apt-get update failed (no network?)"
-PKGS="build-essential cmake pkg-config python3 curl patch foma libspeechd-dev libao-dev speech-dispatcher speech-dispatcher-audio-plugins"
+PKGS="build-essential cmake pkg-config python3 curl ca-certificates patch foma libboost-dev libspeechd-dev libao-dev speech-dispatcher speech-dispatcher-audio-plugins"
 # shellcheck disable=SC2086
 apt-get install -y --no-install-recommends $PKGS >/dev/null || die "installing the build tools failed"
 info "build tools ready"
@@ -1499,6 +1508,53 @@ def patch_english_id(rh):
     return "english_id decides by script"
 
 
+def patch_sd_module_generic(rh):
+    """Use the bilingual profile when a client asks for a generic voice.
+
+    Clients that name no voice of their own send "female1" or "male1", and the
+    module then resolves that to a single voice of the requested language,
+    throwing the two-voice profile away. Orca is the only client that names a
+    profile, so this is what keeps the setup working if a later Orca stops
+    reading the customization file. An explicit voice name is still obeyed; only
+    the generic gender requests are redirected to the bilingual profile.
+    """
+    path = os.path.join(rh, "src/sd_module/config_tts.cpp")
+    text = read(path)
+    if "is_generic_voice_name" in text:
+        return "sd module generic-voice patch already applied"
+    helper = """      static bool is_generic_voice_name(const std::string& name)
+      {
+        static const char* generic[]={"male1","male2","male3","female1","female2","female3",
+                                      "child_male1","child_male2","child_male3",
+                                      "child_female1","child_female2","child_female3"};
+        for(const char* g: generic)
+          if(name==g)
+            return true;
+        return name.empty();
+      }
+
+      void config_tts::set_voice()"""
+    assert "      void config_tts::set_voice()" in text, "sd module set_voice changed"
+    text = text.replace("      void config_tts::set_voice()", helper, 1)
+    old2 = """        if(new_voice.empty()&&current_voice.empty())
+          new_voice=tts_engine->get_fallback_voice_profile();"""
+    new2 = """        if(is_generic_voice_name(tts_settings.voice_name.is_set()?tts_settings.voice_name.get():std::string())||new_voice.empty())
+          {
+            for(std::set<voice_profile>::const_iterator it=profiles.begin();it!=profiles.end();++it)
+              if(it->voice_count()>1)
+                {
+                  new_voice=*it;
+                  break;
+                }
+          }
+        if(new_voice.empty()&&current_voice.empty())
+          new_voice=tts_engine->get_fallback_voice_profile();"""
+    assert old2 in text, "sd module fallback changed"
+    text = text.replace(old2, new2, 1)
+    write(path, text)
+    return "sd module redirects generic voices to the bilingual profile"
+
+
 def main():
     if len(sys.argv) != 4:
         raise SystemExit(__doc__)
@@ -1524,6 +1580,7 @@ def main():
     print(patch_libao(rh))
     print(patch_audio_cmake(rh))
     print(patch_english_id(rh))
+    print(patch_sd_module_generic(rh))
 
 
 if __name__ == "__main__":
@@ -1680,7 +1737,12 @@ if [ "$TEST_OK" = 0 ]; then
    The log of the attempt is in /var/log/fasih-install.log and in
    ~/.cache/speech-dispatcher/log/rhvoice.log
 MESSAGE
-  sed -i 's|^AddModule "rhvoice"|#AddModule "rhvoice"|' "$SPEECH_CONF"
+  # put the file back exactly as it was before this run, whatever was tried
+  if [ -f "$BACKUP/speechd.conf" ]; then
+    install -m644 "$BACKUP/speechd.conf" "$SPEECH_CONF"
+  else
+    sed -i 's|^AddModule "rhvoice"|#AddModule "rhvoice"|' "$SPEECH_CONF"
+  fi
   exit 1
 fi
 info "the Fasih voice spoke"
